@@ -24,3 +24,7 @@ yarn-error.log
 /.nova
 /.vscode
 /.zed
+.ai-factory.json
+.codex
+.ai-factory
+.agents

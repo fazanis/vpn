@@ -9,6 +9,23 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Mockery\MockInterface;
 uses(RefreshDatabase::class);
 
+function signedFreeKassaNotification(array $notification): string
+{
+    config([
+        'services.freekassa.shop_id' => '123',
+        'services.freekassa.notification_secret' => 'test-notification-secret',
+    ]);
+
+    $notification['SIGN'] = md5(implode(':', [
+        $notification['MERCHANT_ID'],
+        $notification['AMOUNT'],
+        'test-notification-secret',
+        $notification['MERCHANT_ORDER_ID'],
+    ]));
+
+    return route('payment.freekassa.events', $notification);
+}
+
 it('refer from admin', function () {
     $ref = '132413132123';
     $admin=User::factory()->create([
@@ -274,17 +291,16 @@ it('activates payment through freekassa events', function () {
         'P_EMAIL' => $user->email,
         'CUR_ID' => '13',
         'commission' => '0',
-        'SIGN' => 'e7a2dafaaacaf166f03889a694890bc4',
         'us_user' => $user->id,
         'us_tarif' => $tariff->id,
     ];
 
     $response = $this->get(
-        route('payment.freekassa.events') . '?' . http_build_query($query)
+        signedFreeKassaNotification($query)
     );
 
     $response->assertOk();
-    $response->assertSeeText('ok');
+    $response->assertSeeText('YES');
 
     $this->assertDatabaseHas('payments', [
         'id' => $payment->id,
@@ -295,6 +311,10 @@ it('activates payment through freekassa events', function () {
         'id' => $subscription->id,
         'status' => Subscription::STATUS_ACTIVE,
     ]);
+
+    $expiresAt = $subscription->refresh()->expires_at;
+    $this->get(signedFreeKassaNotification($query))->assertOk()->assertSeeText('YES');
+    expect($subscription->refresh()->expires_at->equalTo($expiresAt))->toBeTrue();
 });
 
 it('date from activate traif when trial active', function () {
@@ -338,15 +358,14 @@ it('date from activate traif when trial active', function () {
         'P_EMAIL' => $user->email,
         'CUR_ID' => '13',
         'commission' => '0',
-        'SIGN' => 'e7a2dafaaacaf166f03889a694890bc4',
         'us_user' => $user->id,
         'us_tarif' => $tariff_pay->id,
     ];
 
     $response = $this->get(
-        route('payment.freekassa.events') . '?' . http_build_query($query)
+        signedFreeKassaNotification($query)
     );
-    $response->assertSee('ok');
+    $response->assertSee('YES');
     $this->assertDatabaseHas('subscriptions', [
         'id'=>$subscription->id,
         'expires_at'=>now()->addDays($tariff_trial->duration_days+$tariff_pay->duration_days)
@@ -373,16 +392,15 @@ it('by tariff if not active', function () {
         'P_EMAIL' => $user->email,
         'CUR_ID' => '13',
         'commission' => '0',
-        'SIGN' => 'e7a2dafaaacaf166f03889a694890bc4',
         'us_user' => $user->id,
         'us_tarif' => $tariff->id,
     ];
 
     $response = $this->get(
-        route('payment.freekassa.events') . '?' . http_build_query($query)
+        signedFreeKassaNotification($query)
     );
 
-    $response->assertSee('ok');
+    $response->assertSee('YES');
     $this->assertDatabaseHas('subscriptions', [
         'expires_at' => now()->addDay($tariff->duration_days),
     ]);
@@ -408,15 +426,14 @@ it('validate summ from paument', function () {
         'P_EMAIL' => $user->email,
         'CUR_ID' => '13',
         'commission' => '0',
-        'SIGN' => 'e7a2dafaaacaf166f03889a694890bc4',
         'us_user' => $user->id,
         'us_tarif' => $tariff->id,
     ];
 
     $response = $this->get(
-        route('payment.freekassa.events') . '?' . http_build_query($query)
+        signedFreeKassaNotification($query)
     );
-    $response->assertSee('false');
+    $response->assertStatus(400)->assertSee('false');
 
 });
 

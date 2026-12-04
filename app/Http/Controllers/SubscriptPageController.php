@@ -15,13 +15,14 @@ use App\Services\Xui\XuiFactory;
 use App\Services\XuiServices;
 use Carbon\Carbon;
 use DragonCode\Support\Facades\Helpers\Str;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 use function morphos\English\pluralize;
-use function Symfony\Component\Clock\now;
 
 class SubscriptPageController extends Controller
 {
@@ -163,66 +164,75 @@ class SubscriptPageController extends Controller
 
     }
 
-    public function trialActivate(Tariff $tarif)
+    public function trialActivate(Tariff $tarif): RedirectResponse
     {
-        $hasTrial = Subscription::query()
-            ->where('type','trial')
-            ->where('user_id',auth()->id())
-            ->exists();
+        abort_unless($tarif->is_trial, 404);
 
-        if(!$hasTrial){
+        return DB::transaction(function () use ($tarif) {
+            $user = User::query()->lockForUpdate()->findOrFail(auth()->id());
+
+            $hasTrial = Subscription::query()
+                ->where('type', 'trial')
+                ->where('user_id', $user->id)
+                ->exists();
+
+            if ($hasTrial) {
+                return back()->with('error', 'Пробный периуд уже был ативирован, подберите другой тариф');
+            }
+
             Subscription::query()->create([
-                'type'=>'trial',
-                'tariff_id'=>$tarif->id,
-                'max_devices'=>$tarif->max_devices,
-                'days'=>$tarif->duration_days,
-                'user_id'=>auth()->id(),
-                'key'=>'',
-                'status'=>Subscription::STATUS_ACTIVE,
-                'expires_at'=>Carbon::now()->addDay($tarif->duration_days),
+                'type' => 'trial',
+                'tariff_id' => $tarif->id,
+                'max_devices' => $tarif->max_devices,
+                'days' => $tarif->duration_days,
+                'user_id' => $user->id,
+                'key' => '',
+                'status' => Subscription::STATUS_ACTIVE,
+                'expires_at' => now()->addDays($tarif->duration_days),
             ]);
-            return back()->with('success','Пробный периуд ативирован.');
-        }else{
-            return back()->with('error','Пробный периуд уже был ативирован, подберите другой тариф');
-        }
+
+            return back()->with('success', 'Пробный периуд ативирован.');
+        });
     }
 
-    public function buy(Request $request,Tariff $tariff,User $user,FreeKassa $kassa)
+    public function buy(Request $request, Tariff $tariff, User $user, FreeKassa $kassa): RedirectResponse
     {
-        if($user->payment){
-            $user->payment->delete();
-        }
-        if($user->notTrialSubscription?->expires_at>now()){
-            return redirect()->route('cabinet.dashboard')->with('warning','У вас еще действует активная подписка. Сменить тариф можно будет после того как она истечет');
-        }
+        abort_unless($user->is($request->user()), 403);
+        abort_if($tariff->is_trial, 404);
 
-           $paument = DB::transaction(function () use ($tariff,$user,$kassa){
-                Subscription::query()->firstOrCreate([
-                    'type'=>'pay',
-                    'user_id'=>$user->id,
-                ],[
-                    'type'=>'pay',
-                    'user_id'=>$user->id,
-                    'tariff_id'=>$tariff->id,
-                    'status'=>Subscription::STATUS_NOT_PAYMENT,
-                    'max_devices'=>$tariff->max_devices,
-                    'key'=>'',
-                    'days'=>$tariff->duration_days,
-                    'expires_at' =>null,
-                ]);
-                return Payment::query()->create([
-                    'user_id'=>$user->id,
-                    'tariff_id'=>$tariff->id,
-                    'fk_order_id'=>Str::random(16),
-                    'amount'=>$tariff->price,
-                    'status'=>Subscription::STATUS_NOT_PAYMENT,
-                    'paid_at'=>null
-                ]);
+        return DB::transaction(function () use ($tariff, $user, $kassa) {
+            User::query()->lockForUpdate()->findOrFail($user->id);
+            $subscription = $user->notTrialSubscription()->lockForUpdate()->first();
 
-            });
+            if ($subscription?->expires_at > now()) {
+                return redirect()->route('cabinet.dashboard')
+                    ->with('warning', 'У вас еще действует активная подписка. Сменить тариф можно будет после того как она истечет');
+            }
 
-            return redirect()->away($kassa->paumentLink($tariff->price,$paument->id));
+            $subscription ??= new Subscription([
+                'type' => 'pay',
+                'user_id' => $user->id,
+                'key' => '',
+            ]);
+            $subscription->fill([
+                'tariff_id' => $tariff->id,
+                'status' => Subscription::STATUS_NOT_PAYMENT,
+                'max_devices' => $tariff->max_devices,
+                'days' => $tariff->duration_days,
+                'expires_at' => null,
+            ])->save();
 
+            $payment = Payment::query()->create([
+                'user_id' => $user->id,
+                'tariff_id' => $tariff->id,
+                'fk_order_id' => Str::random(16),
+                'amount' => $tariff->price,
+                'status' => Subscription::STATUS_NOT_PAYMENT,
+                'paid_at' => null,
+            ]);
+
+            return redirect()->away($kassa->paumentLink($payment->amount, $payment->id));
+        });
     }
 
     public function success(Request $request)
@@ -246,69 +256,125 @@ class SubscriptPageController extends Controller
         ]);
     }
 
-    public function events(Request $request)
+    public function events(Request $request, FreeKassa $kassa): Response
     {
-        $order = \App\Models\Payment::query()
-            ->where('id',$request->MERCHANT_ORDER_ID)
-            ->first();
+        $notification = validator($request->all(), [
+            'MERCHANT_ID' => ['required', 'string'],
+            'MERCHANT_ORDER_ID' => ['required', 'integer', 'min:1'],
+            'AMOUNT' => ['required', 'regex:/^\d+(?:\.\d{1,2})?$/D'],
+            'intid' => ['required', 'integer', 'min:1'],
+            'SIGN' => ['required', 'regex:/^[a-f0-9]{32}$/iD'],
+        ]);
 
-        if ($order->amount!=$request->AMOUNT) {
-            return response('false',200);
+        if ($notification->fails() || !$kassa->hasValidNotificationSignature($notification->validated())) {
+            return response('false', 403);
         }
-        if ($order->user->notTrialSubscription->status == Subscription::STATUS_NOT_PAYMENT){
-            $d=0;
-            foreach($order->user->activeSubscriptions as $item)
-            {
 
-                if($item->expires_at>=now()){
-                    $d+=Carbon::now()->startOfDay()->diffInDays($item->expires_at->startOfDay());
-                }
+        $data = $notification->validated();
+
+        return DB::transaction(function () use ($data) {
+            $order = Payment::query()->lockForUpdate()->find($data['MERCHANT_ORDER_ID']);
+
+            if ($order === null || $order->amount != $data['AMOUNT']) {
+                return response('false', 400);
             }
-            $expires_at = Carbon::now()->addDay($order->user->notTrialSubscription->days+$d);
 
-            $order->user->notTrialSubscription()->update([
-                'status'=>Subscription::STATUS_ACTIVE,
-                'expires_at'=>$expires_at
+            if ($order->paid_at !== null && (string) $order->intid === (string) $data['intid']) {
+                return response('YES');
+            }
+
+            if ($order->paid_at !== null || (int) $order->status !== Subscription::STATUS_NOT_PAYMENT) {
+                return response('false', 409);
+            }
+
+            $subscription = Subscription::query()
+                ->where('user_id', $order->user_id)
+                ->where('tariff_id', $order->tariff_id)
+                ->where('type', 'pay')
+                ->where('status', Subscription::STATUS_NOT_PAYMENT)
+                ->lockForUpdate()
+                ->first();
+
+            if ($subscription === null) {
+                return response('false', 409);
+            }
+
+            $paidAt = now();
+            $remainingDays = 0;
+            foreach ($order->user->activeSubscriptions()->where('status', Subscription::STATUS_ACTIVE)->get() as $active) {
+                $remainingDays += $paidAt->copy()->startOfDay()->diffInDays($active->expires_at->copy()->startOfDay());
+            }
+
+            $subscription->update([
+                'status' => Subscription::STATUS_ACTIVE,
+                'expires_at' => $paidAt->copy()->addDays($subscription->days + $remainingDays),
             ]);
             $order->update([
-                'intid'=>$request->intid,
-                'status'=>Subscription::STATUS_ACTIVE,
-                'paid_at'=>now()
+                'intid' => $data['intid'],
+                'status' => Subscription::STATUS_ACTIVE,
+                'paid_at' => $paidAt,
             ]);
-        }
 
-        return response('ok',200);
+            return response('YES');
+        }, 3);
     }
-    public function extend(Request $request,Tariff $tariff,FreeKassa $kassa)
+
+    public function extend(Request $request, Tariff $tariff, User $user, FreeKassa $kassa)
     {
-        $user=auth()->user();
+        abort_unless($user->is($request->user()), 403);
+        abort_if($tariff->is_trial, 404);
 
-        $user->notTrialSubscription()->update([
-            'status'=>Subscription::STATUS_NOT_PAYMENT,
-        ]);
+        $payment = DB::transaction(function () use ($user, $tariff) {
+            $subscription = $user->notTrialSubscription()->lockForUpdate()->firstOrFail();
+            abort_if(
+                $subscription->status == Subscription::STATUS_ACTIVE && $subscription->expires_at > now(),
+                409
+            );
 
-        $paument= Payment::query()->create([
-            'user_id'=>$user->id,
-            'tariff_id'=>$tariff->id,
-            'fk_order_id'=>Str::random(16),
-            'amount'=>$tariff->price,
-            'status'=>Subscription::STATUS_NOT_PAYMENT,
-            'paid_at'=>null
-        ]);
+            $subscription->update([
+                'tariff_id' => $tariff->id,
+                'days' => $tariff->duration_days,
+                'max_devices' => $tariff->max_devices,
+                'status' => Subscription::STATUS_NOT_PAYMENT,
+            ]);
 
-        return redirect()->away($kassa->paumentLink($tariff->price,$paument->id));
+            return Payment::query()->create([
+                'user_id' => $user->id,
+                'tariff_id' => $tariff->id,
+                'fk_order_id' => Str::random(16),
+                'amount' => $tariff->price,
+                'status' => Subscription::STATUS_NOT_PAYMENT,
+                'paid_at' => null,
+            ]);
+        });
+
+        return redirect()->away($kassa->paumentLink($payment->amount, $payment->id));
     }
-    public function pay(Request $request,Payment $payment,FreeKassa $kassa)
+    public function pay(Request $request, Payment $payment, FreeKassa $kassa)
     {
+        $user = $request->user();
+        abort_unless((int) $payment->user_id === $user->id, 403);
 
-        $user=auth()->user();
+        DB::transaction(function () use ($user, $payment) {
+            $payment = Payment::query()->lockForUpdate()->findOrFail($payment->id);
+            abort_unless(
+                $payment->paid_at === null && (int) $payment->status === Subscription::STATUS_NOT_PAYMENT,
+                409
+            );
 
-        $user->notTrialSubscription()->update([
-            'status'=>Subscription::STATUS_NOT_PAYMENT,
-        ]);
+            $subscription = $user->notTrialSubscription()
+                ->where('tariff_id', $payment->tariff_id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
+            abort_if(
+                $subscription->status == Subscription::STATUS_ACTIVE && $subscription->expires_at > now(),
+                409
+            );
 
+            $subscription->update(['status' => Subscription::STATUS_NOT_PAYMENT]);
+        });
 
-        return redirect()->away($kassa->paumentLink($payment->amount,$payment->id));
+        return redirect()->away($kassa->paumentLink($payment->amount, $payment->id));
     }
 }

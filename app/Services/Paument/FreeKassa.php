@@ -5,9 +5,8 @@ class FreeKassa
 {
     public function paumentLink(int $summa, int $orderId, $currency = 'RUB')
     {
-        $shopId = env('FREEKASSA_SHOP_ID');
-        $api_key = env('FREEKASSA_API_KEY');
-        $secret_key = env('FREEKASSA_SECRET_KEY');
+        $shopId = config('services.freekassa.shop_id');
+        $secret_key = config('services.freekassa.secret_key');
         $link="https://pay.fk.money/?".http_build_query([
             'm'=>$shopId,
             'oa'=>$summa,
@@ -23,8 +22,22 @@ class FreeKassa
         return $link;
     }
 
-//    public function ()
-//    {
-//
-//    }
+    public function hasValidNotificationSignature(array $notification): bool
+    {
+        $shopId = (string) config('services.freekassa.shop_id');
+        $secret = (string) config('services.freekassa.notification_secret');
+
+        if ($shopId === '' || $secret === '' || $notification['MERCHANT_ID'] !== $shopId) {
+            return false;
+        }
+
+        $expected = md5(implode(':', [
+            $shopId,
+            $notification['AMOUNT'],
+            $secret,
+            $notification['MERCHANT_ORDER_ID'],
+        ]));
+
+        return hash_equals($expected, strtolower($notification['SIGN']));
+    }
 }

@@ -4,43 +4,44 @@ namespace App\Console\Commands;
 
 use App\Models\Payment;
 use App\Models\Subscription;
-use DragonCode\Support\Helpers\Str;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class OffTarifCommand extends Command
 {
-
     protected $signature = 'off:tarif';
 
+    protected $description = 'Deactivate expired subscriptions';
 
-    protected $description = 'Command description';
-
-
-    public function handle()
+    public function handle(): int
     {
-        $subscription = Subscription::query()
-            ->with('user')
-            ->where('status',Subscription::STATUS_ACTIVE)
-            ->whereDate('expires_at','<=',now())
-            ->first();
+        $expired = Subscription::query()
+            ->where('status', Subscription::STATUS_ACTIVE)
+            ->where('expires_at', '<=', now());
 
+        $expired->eachById(function (Subscription $candidate) use ($expired) {
+            DB::transaction(function () use ($candidate, $expired) {
+                $subscription = (clone $expired)->lockForUpdate()->find($candidate->id);
 
-            if ($subscription->type==='pay') {
-                Payment::query()->create([
-                    'user_id'=>$subscription->user_id,
-                    'tariff_id'=>$subscription->tariff_id,
-                    'amount'=>$subscription->tariff->price,
-                    'fk_order_id'=>\DragonCode\Support\Facades\Helpers\Str::random(10),
-                    'status'=>Subscription::STATUS_NOT_PAYMENT
-                ]);
-                $subscription->update(['status'=>Subscription::STATUS_INACTIVE]);
-            }
-        if ($subscription->type==='trial') {
-            $subscription->update(['status' => Subscription::STATUS_INACTIVE]);
-        }
+                if ($subscription === null) {
+                    return;
+                }
 
-        foreach ($subscription->user->devises as $devise) {
+                if ($subscription->type === 'pay') {
+                    Payment::query()->create([
+                        'user_id' => $subscription->user_id,
+                        'tariff_id' => $subscription->tariff_id,
+                        'amount' => $subscription->tariff->price,
+                        'fk_order_id' => Str::random(10),
+                        'status' => Subscription::STATUS_NOT_PAYMENT,
+                    ]);
+                }
 
-        }
+                $subscription->update(['status' => Subscription::STATUS_INACTIVE]);
+            });
+        });
+
+        return self::SUCCESS;
     }
 }

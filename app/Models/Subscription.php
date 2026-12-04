@@ -45,9 +45,9 @@ class Subscription extends Model
         return $this->hasOne(Tariff::class,'id','tariff_id');
     }
 
-    public function isNotTrial()
+    public function isNotTrial(): bool
     {
-        return $this->where('type','pay')->exists();
+        return $this->type === 'pay';
     }
     public function statusName()
     {

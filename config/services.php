@@ -34,6 +34,12 @@ return [
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
         ],
     ],
+    'freekassa' => [
+        'shop_id' => env('FREEKASSA_SHOP_ID'),
+        'secret_key' => env('FREEKASSA_SECRET_KEY'),
+        'notification_secret' => env('FREEKASSA_NOTIFICATION_SECRET'),
+    ],
+
     'google' => [    
         'client_id' => env('GOOGLE_CLIENT_ID'),  
         'client_secret' => env('GOOGLE_CLIENT_SECRET'),  
