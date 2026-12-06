@@ -11,6 +11,7 @@ Alpine.start();
 const app = createApp({});
 
 // Регистрируем компоненты
+import ConnectionOrder from './components/ConnectionOrder.vue';
 import ServerOnlineComponent from './components/ServerOnlineComponent.vue';
 import UserOnlineComponent from './components/UserOnlineComponent.vue';
 
@@ -22,4 +23,12 @@ const vueElement = document.getElementById('vue-app');
 
 if (vueElement) {
     app.mount(vueElement);
+}
+
+const connectionOrder = document.getElementById('connection-order');
+
+if (connectionOrder) {
+    createApp(ConnectionOrder, {
+        connections: JSON.parse(connectionOrder.dataset.connections),
+    }).mount(connectionOrder);
 }

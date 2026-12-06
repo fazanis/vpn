@@ -90,7 +90,7 @@ class Xuiv2Service extends XuiBase
         $links=[];
         foreach ($server->load('inbounds')->inbounds as $inbound) {
             if ($inbound->sub_template){
-                $links[] = str_replace('{uiid}', $devise->ui_id, $inbound->sub_template.'#'.$server->flag.$server->name);
+                $links[] = $inbound->setRelation('server', $server)->subscriptionLink($devise);
             }
         }
 
@@ -135,7 +135,8 @@ class Xuiv2Service extends XuiBase
 //            'ui_id' => 'ff64d556-f12e-4b9c-86b1-3244kjghkj1234',
 //        ]);
         $inbounds = $this->getInbounds($server);
-        foreach ($inbounds->json('obj') as $inbound){
+        $result = [];
+        foreach ($inbounds?->json('obj') ?? [] as $inbound){
             $r = InboundsDTO::make($inbound);
             $inbound=new ServerInbound(
                 (array)$r

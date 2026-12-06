@@ -309,6 +309,12 @@
                                 </p>
                             </a>
                         </li>
+                        <li class="nav-item">
+                            <a href="{{ route('admin.connections.index') }}" @class(['nav-link', 'active' => request()->routeIs('admin.connections.*')])>
+                                <i class="nav-icon bi bi-link-45deg"></i>
+                                <p>Подключения</p>
+                            </a>
+                        </li>
                         <li class="nav-item menu-open">
                             <a href="{{route('admin.users.index')}}" class="nav-link active">
                                 <i class="nav-icon bi bi-speedometer"></i>

@@ -88,7 +88,7 @@ class Xuiv3Service extends XuiBase
         $links=[];
         foreach ($server->load('inbounds')->inbounds as $inbound) {
             if ($inbound->sub_template){
-                $links[] = str_replace('{uiid}', $devise->ui_id, $inbound->sub_template.'#'.$server->flag.$server->name);
+                $links[] = $inbound->setRelation('server', $server)->subscriptionLink($devise);
             }
         }
 
@@ -108,10 +108,8 @@ class Xuiv3Service extends XuiBase
 
         $response = $this->http->request('get',$server,"panel/api/clients/subLinks/{$devise->ui_id}");
 
-        if ($response === null) {
-            return null;
-        }
-        foreach ($response->json('obj') as $item){
+        $result = [];
+        foreach ($response?->json('obj') ?? [] as $item){
             $pos = strpos($item, '#');
             if ($pos !== false) {
                 $item = substr($item, 0, $pos);

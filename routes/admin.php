@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\ConnectionController;
 use App\Http\Controllers\Admin\DevisController as AdminDevisController;
 use App\Http\Controllers\Admin\ServerInboundController;
 use App\Http\Controllers\Admin\UpdateGeoController;
@@ -58,6 +59,9 @@ Route::prefix('/admin')->middleware('admin')->name('admin.')->group(function (){
     })->name('install.webhook');
     Route::get('/update/geo',[UpdateGeoController::class,'index'])->name('update.geo');
     Route::get('/',\App\Http\Controllers\Admin\DashboardController::class)->name('dashboard');
+
+    Route::get('/connections', [ConnectionController::class, 'index'])->name('connections.index');
+    Route::patch('/connections/order', [ConnectionController::class, 'update'])->name('connections.update');
 
     Route::get('/servers/list',[\App\Http\Controllers\Admin\ServerController::class,'list'])->name('servers.list');
     Route::get('/server/deactivated/{server}',[\App\Http\Controllers\Admin\ServerController::class,'deactivated'])->name('server.deactivated');

@@ -14,6 +14,7 @@ use App\Services\Xui\XuiFactory;
 use App\Services\XuiServices;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 class ServerController extends Controller
@@ -69,8 +70,11 @@ class ServerController extends Controller
 
     public function destroy(Server $server)
     {
-        $server->inbounds()->delete();
-        $server->delete();
+        DB::transaction(function () use ($server) {
+            $server = Server::query()->lockForUpdate()->findOrFail($server->id);
+            $server->inbounds()->delete();
+            $server->delete();
+        }, 3);
         return back();
     }
 
@@ -92,34 +96,47 @@ class ServerController extends Controller
     public function updateconnect(Server $server)
     {
         try {
+            $xui = XuiFactory::make($server);
+            $inbounds = $xui->getInbounds($server);
 
-        $server->inbounds()->delete();
-        $xui = XuiFactory::make($server);
-//        $xui=$xuiFactory->make($server);
+            if ($inbounds === null) {
+                $server->update(['status' => 'inactive']);
+                return back()->with('error', 'Сервер не доступен '.$server->name);
+            }
+            if (!$inbounds->json('obj')) {
+                return back()->with('error', 'Настройте входящие подключения в панели 3x-ui для сервера '.$server->name);
+            }
 
-        $imbounds=$xui->getInbounds($server);
-
-        if ($imbounds==null){
-            $server->update(['status'=>'inactive']);
-            return back()->with('error',"Сервер не доступен {$server->name}");
-        }
-        if($imbounds->json('obj')==[]){
-            return back()->with('error',"Настройте входящие подключения в нанеле 3x-ui для сервера {$server->name}");
-        }
-
-
-        foreach($xui->subTemplate($server) as $item)
-        {
-            $server->inbounds()->create(['sub_template'=>$item]);
-        }
-//        DeviseSincJob::dispatch($server)->onQueue('low');
-        }catch (ConnectionException $e) {
-
+            $templates = $xui->subTemplate($server);
+        } catch (ConnectionException $exception) {
+            report($exception);
+            return back()->with('error', 'Не удалось обновить подключения сервера '.$server->name);
         }
 
+        if (!$templates) {
+            return back()->with('error', 'Не удалось получить шаблоны подключений сервера '.$server->name);
+        }
 
-        return back()->with('success','Подключение успешно обновлено '.$server->ip);
+        $this->syncConnectionTemplates($server, $templates);
 
+        return back()->with('success', 'Подключения успешно обновлены '.$server->name);
+    }
+
+    private function syncConnectionTemplates(Server $server, array $templates): void
+    {
+        DB::transaction(function () use ($server, $templates) {
+            $server = Server::query()->lockForUpdate()->findOrFail($server->id);
+            $existing = $server->inbounds()->orderBy('id')->lockForUpdate()->get()->groupBy('sub_template');
+            $retainedIds = [];
+
+            foreach ($templates as $template) {
+                $connection = $existing->get($template)?->shift()
+                    ?? $server->inbounds()->create(['sub_template' => $template]);
+                $retainedIds[] = $connection->id;
+            }
+
+            $server->inbounds()->whereNotIn('id', $retainedIds)->delete();
+        }, 3);
     }
 
     public function resyncuser(Server $server)

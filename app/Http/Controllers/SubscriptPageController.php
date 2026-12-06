@@ -11,7 +11,6 @@ use App\Models\Subscription;
 use App\Models\Tariff;
 use App\Models\User;
 use App\Services\Paument\FreeKassa;
-use App\Services\Xui\XuiFactory;
 use App\Services\XuiServices;
 use Carbon\Carbon;
 use DragonCode\Support\Facades\Helpers\Str;
@@ -26,21 +25,17 @@ use function morphos\English\pluralize;
 
 class SubscriptPageController extends Controller
 {
-    public function index(Request $request,$token,XuiFactory $factory)
+    public function index(Request $request,$token)
     {
 
         $devise = Devise::query()->with('user')->where('ui_id',$token)->firstOrFail();
 
 
-        $servers = Server::query()->activate()->orderBy('priority')
+        $connections = ServerInbound::query()
+            ->inSubscriptionOrder()
+            ->with('server')
+            ->where('servers.status', 'active')
             ->get();
-        $array=[];
-
-        foreach ($servers as $server) {
-            $xui= $factory->make($server);
-            $array[] =$xui->subLink($server,$devise);
-        }
-
 
         $subLink='';
         $text='';
@@ -51,12 +46,11 @@ class SubscriptPageController extends Controller
                 ."&encryption=none#Подписка скоро истечет \n";
             $text = 'Подписка скоро истечет';
         }
-        foreach ($array as $sub) {
-            foreach ($sub as $item){
-                $subLink.= $item."\n";
+        foreach ($connections as $connection) {
+            if ($connection->sub_template) {
+                $subLink .= $connection->subscriptionLink($devise)."\n";
             }
         }
-
 
         $routing = HappRouting::query()->where('is_active',1)->latest()->first();
 
