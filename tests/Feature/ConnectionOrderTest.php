@@ -5,7 +5,7 @@ use App\Models\Server;
 use App\Models\ServerInbound;
 use App\Models\Subscription;
 use App\Models\User;
-use App\Services\Xui\Xui3\Xuiv3Service;
+use App\Services\Xui\Xui2\Xuiv2Service;
 use GuzzleHttp\Psr7\Response as PsrResponse;
 use Illuminate\Http\Client\Response;
 
@@ -33,6 +33,20 @@ it('uses server priority before a custom order is saved', function () {
     expect(array_column($payload, 'id'))->toBe([(string) $first->id, (string) $second->id, (string) $later->id])
         ->and($payload[0]['serverName'])->toContain('First region')
         ->and($payload[0])->not->toHaveKey('sub_template');
+});
+
+it('renders the mobile sidebar inside the body that AdminLTE toggles', function () {
+    $admin = User::factory()->create(['is_admin' => true]);
+    $page = $this->withoutVite()->actingAs($admin)->get(route('admin.connections.index'))->assertOk();
+
+    $document = new DOMDocument();
+    $document->loadHTML('<?xml encoding="UTF-8">'.$page->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+    $body = $document->getElementsByTagName('body')->item(0);
+    $xpath = new DOMXPath($document);
+
+    expect(explode(' ', $body->getAttribute('class')))->toContain('sidebar-expand-lg', 'layout-fixed')
+        ->and($xpath->query('.//*[@data-lte-toggle="sidebar"]', $body)->length)->toBe(1)
+        ->and($xpath->query('.//aside[contains(@class, "app-sidebar")]', $body)->length)->toBe(1);
 });
 
 it('publishes the saved cross-server order and appends new connections', function (string $client) {
@@ -111,7 +125,7 @@ it('restricts viewing and changing the connection order to administrators', func
 
 it('keeps the saved positions of matching templates when refreshing a server', function () {
     $admin = User::factory()->create(['is_admin' => true]);
-    $server = Server::factory()->create(['token' => 'test-token']);
+    $server = Server::factory()->create(['token' => null]);
     $retained = ServerInbound::factory()->for($server)->create([
         'sub_template' => 'vless://{uiid}@retained.example:443',
         'position' => 4,
@@ -121,7 +135,7 @@ it('keeps the saved positions of matching templates when refreshing a server', f
         'position' => 7,
     ]);
     $newTemplate = 'vless://{uiid}@new.example:443';
-    $this->mock(Xuiv3Service::class, function ($service) use ($retained, $newTemplate) {
+    $this->mock(Xuiv2Service::class, function ($service) use ($retained, $newTemplate) {
         $service->shouldReceive('getInbounds')->once()->andReturn(
             new Response(new PsrResponse(200, [], '{"obj":[{"id":1}]}'))
         );
@@ -138,9 +152,9 @@ it('keeps the saved positions of matching templates when refreshing a server', f
 
 it('preserves saved connections if the panel returns no templates', function () {
     $admin = User::factory()->create(['is_admin' => true]);
-    $server = Server::factory()->create(['token' => 'test-token']);
+    $server = Server::factory()->create(['token' => null]);
     $connection = ServerInbound::factory()->for($server)->create(['position' => 3]);
-    $this->mock(Xuiv3Service::class, function ($service) {
+    $this->mock(Xuiv2Service::class, function ($service) {
         $service->shouldReceive('getInbounds')->once()->andReturn(
             new Response(new PsrResponse(200, [], '{"obj":[{"id":1}]}'))
         );

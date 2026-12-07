@@ -10,6 +10,7 @@ use App\Services\Xui\HttpClient;
 use App\Services\Xui\Services\BaseService;
 use App\Services\Xui\XuiClient;
 use App\Services\Xui\XuiBase;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Psy\Util\Str;
@@ -26,6 +27,16 @@ class Xuiv3Service extends XuiBase
     public function createClient(Server $server, Devise $devise)
     {
 
+        $inbounds = $this->getInbounds($server);
+        if (!$inbounds) {
+            return;
+        }
+
+        $this->addClientToInbounds($server, $devise, collect($inbounds->json('obj'))->pluck('id')->all());
+    }
+
+    private function addClientToInbounds(Server $server, Devise $devise, array $inboundIds): ?Response
+    {
         $data = [
             "client" => [
                 "email" => $this->deviseEmail($devise),
@@ -38,14 +49,9 @@ class Xuiv3Service extends XuiBase
                 "auth"=>$devise->ui_id,
                 "id"=>$devise->ui_id,
             ]];
-        $obj=$this->getInbounds($server);
-        if (!$obj){
-            return;
-        }
-        $data["inboundIds"] = collect($obj->json('obj'))->pluck('id')->toArray();
+        $data['inboundIds'] = $inboundIds;
 
-        $this->http->request('post', $server, 'panel/api/clients/add', $data);
-
+        return $this->http->request('post', $server, 'panel/api/clients/add', $data);
     }
 
     public function deleteClient(Server $server, Devise $devise)
@@ -94,64 +100,77 @@ class Xuiv3Service extends XuiBase
 
         return $links;
     }
-    public function subTemplate(Server $server)
+    public function connectionTemplates(Server $server, array $inbounds): ?array
     {
+        $templates = [];
+        $seenIds = [];
 
-        $devise = new Devise([
-            'name'=>'settings',
-            'user_id'=>0,
-            'ui_id'=>str()->uuid()->toString(),
-            'ui_name'=>str()->slug('settings').''. substr(\Illuminate\Support\Str::uuid(),0,10),
-        ]);
-
-        $this->createClient($server,$devise);
-
-        $response = $this->http->request('get',$server,"panel/api/clients/subLinks/{$devise->ui_id}");
-
-        $result = [];
-        foreach ($response?->json('obj') ?? [] as $item){
-            $pos = strpos($item, '#');
-            if ($pos !== false) {
-                $item = substr($item, 0, $pos);
+        foreach ($inbounds as $inbound) {
+            if (!is_array($inbound)) {
+                return null;
+            }
+            $id = filter_var($inbound['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($id === false || isset($seenIds[$id])) {
+                return null;
+            }
+            $seenIds[$id] = true;
+            if (($inbound['enable'] ?? true) === false) {
+                continue;
             }
 
-            $template = str_replace($devise->ui_id,'{uiid}',$item);
-            $url_arry=(parse_url($template));
-//            parse_str($url_arry['query'] ?? '', $query);
-//            dd($template,$query);
-            $result[] = $template;
+            $links = $this->linksForInbound($server, $id);
+            if ($links === null) {
+                return null;
+            }
+
+            $remark = is_string($inbound['remark'] ?? null) ? trim($inbound['remark']) : '';
+            foreach ($links as $link) {
+                $templates[] = [
+                    'panel_inbound_id' => $id,
+                    'panel_remark' => $remark === '' ? null : $remark,
+                    'sub_template' => $link,
+                ];
+            }
         }
-        $this->deleteClient($server,$devise);
-//        $devise->delete();
-        return $result;
-//        $array = [];
-//
-//        foreach($server->inbounds as $connect){
-//            $url='';
-//            $url.=$connect->protocol
-//                .'://'.$devise->ui_id
-//                .'@'.$connect->server->ip
-//                .':'.$connect->port
-//                .'?type='.$connect->type
-//                .'&encryption='.$connect->encryption;
-//            if ($connect->type==='xhttp'){
-//                $url.='&path='.$connect->path;
-//                $url.='&host='.$connect->host;
-//                $url.='&mode='.$connect->mode;
-//            }
-//            $url.='&security='.$connect->security;
-//             $url.='&pbk='.$connect->pbk;
-//             $url.='&fp='.$connect->fp;
-//             $url.='&sni='.$connect->sni;
-//             $url.='&sid='.$connect->sid;
-//             $url.='&spx='.$connect->spx;
-//             $url.='&pqv='.$connect->pqv;
-//             $url.='#'.$connect->server->name;
-//             $url.=''.$connect->server->flag;
-//            $array[]=$url;
-//        }
-//        return $array;
+
+        return $templates;
     }
+
+    private function linksForInbound(Server $server, int $inboundId): ?array
+    {
+        $uuid = str()->uuid()->toString();
+        $device = new Devise(['ui_id' => $uuid, 'ui_name' => 'settings-'.$uuid]);
+
+        try {
+            $created = $this->addClientToInbounds($server, $device, [$inboundId]);
+            if (!$created?->successful() || $created->json('success') !== true) {
+                return null;
+            }
+
+            $response = $this->http->request('get', $server, "panel/api/clients/subLinks/{$uuid}");
+            $links = $response?->json('obj');
+            if (!$response?->successful() || $response->json('success') !== true || !is_array($links) || !$links) {
+                return null;
+            }
+
+            $templates = [];
+            foreach ($links as $link) {
+                if (!is_string($link)) {
+                    return null;
+                }
+                $link = explode('#', $link, 2)[0];
+                if (!str_contains($link, $uuid)) {
+                    return null;
+                }
+                $templates[] = str_replace($uuid, '{uiid}', $link);
+            }
+
+            return array_values(array_unique($templates));
+        } finally {
+            $this->deleteClient($server, $device);
+        }
+    }
+
     public function online(Server $server){
         $response= $this->http->request(
             'post',

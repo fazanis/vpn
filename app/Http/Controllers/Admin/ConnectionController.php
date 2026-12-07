@@ -22,6 +22,8 @@ class ConnectionController extends Controller
 
                 return [
                     'id' => (string) $connection->id,
+                    'name' => $connection->panel_remark,
+                    'panelInboundId' => $connection->panel_inbound_id,
                     'serverName' => trim($connection->server->flag.' '.$connection->server->name),
                     'active' => $connection->server->status === 'active',
                     'protocol' => $address['scheme'] ?? '—',

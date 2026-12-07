@@ -13,6 +13,8 @@ class ServerInbound extends Model
         'inbound',
         'server_id',
         'sub_template',
+        'panel_inbound_id',
+        'panel_remark',
         'protocol',
         'port',
         'type',
@@ -42,7 +44,8 @@ class ServerInbound extends Model
 
     public function subscriptionLink(Devise $devise): string
     {
-        $template = $this->sub_template.'#'.$this->server->flag.$this->server->name;
+        $name = $this->panel_remark !== null ? rawurlencode($this->panel_remark) : $this->server->name;
+        $template = $this->sub_template.'#'.$this->server->flag.$name;
 
         return str_replace('{uiid}', $devise->ui_id, $template);
     }
