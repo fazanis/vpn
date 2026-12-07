@@ -9,9 +9,9 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('server_inbounds', function (Blueprint $table) {
-            $table->unsignedBigInteger('panel_inbound_id')->nullable();
-            $table->text('panel_remark')->nullable();
-            $table->index(['server_id', 'panel_inbound_id']);
+            $table->unsignedBigInteger('panel_inbound_id')->after('position')->nullable();
+            $table->text('panel_remark')->after('panel_inbound_id')->nullable();
+            $table->index(['server_id', 'panel_inbound_id'])->after('panel_remark');
         });
     }
 
