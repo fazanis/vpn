@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Http;
 
 it('associates v3 links with the requested inbound and shows its remark while preserving positions', function () {
     $admin = User::factory()->create(['is_admin' => true]);
-    $server = Server::factory()->create(['token' => 'panel-token', 'status' => 'active']);
+    $server = Server::factory()->create(['token' => 'panel-token', 'status' => 'active', 'flag' => '🇩🇪']);
     $legacy = ServerInbound::factory()->for($server)->create([
         'sub_template' => 'vless://{uiid}@same.example:443?type=tcp',
         'position' => 3,
@@ -27,7 +27,7 @@ it('associates v3 links with the requested inbound and shows its remark while pr
         if (str_ends_with($path, '/inbounds/list')) {
             return Http::response(['success' => true, 'obj' => [
                 ['id' => 41, 'port' => 443, 'remark' => 'Основной TCP'],
-                ['id' => 72, 'port' => 443, 'remark' => 'Резерв #1'],
+                ['id' => 72, 'port' => 443, 'remark' => 'Резерв 🇫🇮 #1'],
             ]]);
         }
         if (str_ends_with($path, '/clients/add')) {
@@ -58,13 +58,13 @@ it('associates v3 links with the requested inbound and shows its remark while pr
 
     expect($legacy->fresh()->panel_inbound_id)->toBe(41)
         ->and($legacy->fresh()->position)->toBe(3)
-        ->and($registered->fresh()->panel_remark)->toBe('Резерв #1')
+        ->and($registered->fresh()->panel_remark)->toBe('Резерв 🇫🇮 #1')
         ->and($registered->fresh()->position)->toBe(1)
         ->and($registered->fresh()->sub_template)->toBe('vless://{uiid}@same.example:443?type=xhttp');
     Http::assertSentCount(7);
 
     $this->withoutVite()->get(route('admin.connections.index'))
-        ->assertOk()->assertViewHas('connections', fn ($connections) => $connections->first()['name'] === 'Резерв #1');
+        ->assertOk()->assertViewHas('connections', fn ($connections) => $connections->first()['name'] === 'Резерв 🇫🇮 #1');
 
     $user = User::factory()->create(['is_admin' => false, 'referred_by' => null]);
     Subscription::factory()->create([
@@ -75,7 +75,8 @@ it('associates v3 links with the requested inbound and shows its remark while pr
     $device = Devise::factory()->create(['user_id' => $user->id]);
 
     $this->get('/sub/'.$device->ui_id, ['User-Agent' => 'Happ'])->assertOk()
-        ->assertSeeInOrder([rawurlencode('Резерв #1'), rawurlencode('Основной TCP')], false)
+        ->assertSeeInOrder(['#'.rawurlencode('Резерв 🇫🇮 #1'), '#🇩🇪'.rawurlencode('Основной TCP')], false)
+        ->assertDontSee('#🇩🇪'.rawurlencode('Резерв 🇫🇮 #1'), false)
         ->assertDontSee('#ignored', false);
 });
 

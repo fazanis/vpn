@@ -44,8 +44,12 @@ class ServerInbound extends Model
 
     public function subscriptionLink(Devise $devise): string
     {
-        $name = $this->panel_remark !== null ? rawurlencode($this->panel_remark) : $this->server->name;
-        $template = $this->sub_template.'#'.$this->server->flag.$name;
+        $remark = $this->panel_remark;
+        $name = $remark !== null ? rawurlencode($remark) : $this->server->name;
+        $hasFlag = $remark !== null
+            && preg_match('/[\x{1F1E6}-\x{1F1FF}]{2}|[🏁🚩🎌🏴🏳]/u', $remark) === 1;
+        $flag = $hasFlag ? '' : $this->server->flag;
+        $template = $this->sub_template.'#'.$flag.$name;
 
         return str_replace('{uiid}', $devise->ui_id, $template);
     }
