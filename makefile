@@ -1,5 +1,5 @@
-APP_PORT := $(shell grep '^APP_PORT=' .env | cut -d '=' -f2)
-APP_NAME := $(shell grep '^APP_NAME=' .env | cut -d '=' -f2)
+APP_PORT = $(shell grep '^APP_PORT=' .env | cut -d '=' -f2)
+APP_NAME = $(shell grep '^APP_NAME=' .env | cut -d '=' -f2)
 
 .PHONY: artisan
 
@@ -84,3 +84,7 @@ logs:
 
 ps:
 	docker-compose ps
+
+.PHONY: export-local prod-init deploy update backup restore prod-status prod-logs prod-restart ssl-check prod-admin prod-check
+export-local prod-init deploy update backup restore prod-status prod-logs prod-restart ssl-check prod-admin prod-check:
+	@bash scripts/production.sh $@

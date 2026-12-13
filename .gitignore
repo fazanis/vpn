@@ -28,3 +28,6 @@ yarn-error.log
 .codex
 .ai-factory
 .agents
+
+/.production/
+/backups/
