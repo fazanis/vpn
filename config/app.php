@@ -123,4 +123,9 @@ return [
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
+    'telegram' => [
+        'token' => env('TELEGRAM_BOT_TOKEN'),
+        'botname' => env('TELEGRAM_BOT_NAME'),
+        'botadmin' => env('TELEGRAM_BOT_ADMIN'),
+    ]
 ];

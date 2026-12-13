@@ -310,6 +310,12 @@
                             </a>
                         </li>
                         <li class="nav-item">
+                            <a href="{{ route('admin.telegram-proxies.index') }}" @class(['nav-link', 'active' => request()->routeIs('admin.telegram-proxies.*')])>
+                                <i class="nav-icon bi bi-telegram"></i>
+                                <p>Прокси Telegram</p>
+                            </a>
+                        </li>
+                        <li class="nav-item">
                             <a href="{{ route('admin.connections.index') }}" @class(['nav-link', 'active' => request()->routeIs('admin.connections.*')])>
                                 <i class="nav-icon bi bi-link-45deg"></i>
                                 <p>Подключения</p>
