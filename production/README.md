@@ -2,6 +2,20 @@
 
 Команды выполняйте из корня Git-копии с этими файлами. Для локальной разработки остаются `docker-compose.yaml`, `.env` и `make up`. Для сервера используются `docker-compose.prod.yaml`, `.env.production` и отдельный проект Compose `vpn-production`. Запускать локальный Compose на сервере не нужно.
 
+## Если docker не найден
+
+Проверьте `command -v docker` на VPS под пользователем, который запускает Make. Если Docker уже установлен, проверьте PATH этого пользователя. На чистой Ubuntu 24.04 можно установить [пакеты Ubuntu](https://packages.ubuntu.com/search?keywords=docker&suite=noble) следующими командами.
+
+```bash
+sudo apt update
+sudo apt install -y docker.io docker-compose-v2 docker-buildx
+sudo systemctl enable --now docker
+docker compose version
+docker buildx version
+```
+
+Для других систем выберите [инструкцию Docker для своего дистрибутива](https://docs.docker.com/engine/install/). Не смешивайте пакеты Ubuntu с Docker CE. Для `make prod-check` достаточно CLI и Compose. Перед развёртыванием проверьте доступ к демону командой `docker info`.
+
 ## Подготовка
 
 1. Установите на Linux Docker Engine с BuildKit и плагином Compose v2 с поддержкой `up --wait`, Git, Bash, Make, OpenSSL, curl, tar, gzip, util-linux и coreutils. Проверьте `docker compose version` и доступ к Docker от пользователя развёртывания.

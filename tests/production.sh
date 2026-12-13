@@ -18,6 +18,13 @@ expected='APP_DOMAIN' reject make prod-check
 sed -i 's|^APP_DOMAIN=.*|APP_DOMAIN=https://bad.example|' .env.production
 expected='APP_DOMAIN' reject make prod-check
 sed -i 's/^APP_DOMAIN=.*/APP_DOMAIN=vpn.example.org/' .env.production
+mkdir bin
+for tool in bash dirname mkdir flock sed grep git; do
+    ln -s "$(command -v "$tool")" "bin/$tool"
+done
+expected='Docker не найден' reject env PATH="$tmp/bin" bash scripts/production.sh prod-check
+ln -s /bin/false bin/docker
+expected='плагина Docker Compose' reject env PATH="$tmp/bin" bash scripts/production.sh prod-check
 make prod-check
 unset APP_DOMAIN APP_KEY MYSQL_ROOT_PASSWORD DB_PASSWORD
 docker compose --env-file .env.production -f docker-compose.prod.yaml config --format json | python3 -c '

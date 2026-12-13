@@ -19,12 +19,17 @@ if [[ $action == prod-init ]]; then
     echo "Укажите APP_DOMAIN и параметры интеграций в $settings"
     exit
 fi
+require_docker() {
+    command -v docker >/dev/null || fail 'Docker не найден в PATH. Проверьте command -v docker или установите Docker Engine и Compose по инструкции production/README.md'
+    docker compose version >/dev/null 2>&1 || fail 'Нет рабочего плагина Docker Compose. Проверьте docker compose version и раздел подготовки в production/README.md'
+}
 finish_backup() {
     (cd "$1" && gzip -t db.sql.gz && tar -tzf files.tar.gz >/dev/null &&
         sha256sum db.sql.gz files.tar.gz key.sha256 > SHA256SUMS)
     echo "Копия сохранена в $1"
 }
 if [[ $action == export-local ]]; then
+    require_docker
     grep -Eq '^APP_KEY=base64:[A-Za-z0-9+/]{43}=$' .env || fail 'Проверьте локальный APP_KEY'
     dir=backups/local-$(date -u +%Y%m%dT%H%M%SZ)
     mkdir -p backups
@@ -48,6 +53,7 @@ export RELEASE
 dc() {
     docker compose -p vpn-production --env-file "$settings" -f docker-compose.prod.yaml "$@"
 }
+require_docker
 dc config -q
 check_https() {
     curl -fsS --retry 12 --retry-delay 5 --retry-all-errors --max-time 8 \
@@ -74,7 +80,7 @@ if [[ -f .production/key.sha256 ]]; then
     [[ $(fingerprint) == "$(cat .production/key.sha256)" ]] || fail 'APP_KEY изменился после первого запуска'
 fi
 case "$action" in
-    prod-check) exit 0 ;;
+    prod-check) echo "Конфигурация Compose для $domain проверена"; exit 0 ;;
     prod-status) dc ps -a; exit ;;
     prod-logs) flock -u 9; dc logs --tail 100 -f; exit ;;
     prod-admin) dc exec php php artisan make:user; exit ;;
