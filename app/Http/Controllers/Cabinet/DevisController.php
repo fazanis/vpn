@@ -31,9 +31,10 @@ class DevisController extends Controller
 
     public function destroy(Devise $devise)
     {
-        DeviseDeleteJob::dispatch($devise);
+        $this->authorize('delete', $devise);
 
-        $devise->update(['del'=>1]);
+        $devise->update(['del' => 1]);
+        DeviseDeleteJob::dispatch($devise);
 
         return back();
     }

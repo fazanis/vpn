@@ -45,6 +45,7 @@ it('devise page',function(){
     $devices = Devise::query()->first();
 
     $response = $this->get(route('subscription.devises',$devices->ui_id));
+
     $response->assertStatus(200);
 });
 
@@ -67,4 +68,25 @@ it('devise delete', function () {
     ]);
 
     Queue::assertPushed(\App\Jobs\DeviseDeleteJob::class);
+});
+
+it('lets the device owner delete it from the cabinet', function () {
+    Queue::fake();
+    $user = User::factory()->create();
+    $device = Devise::factory()->create(['user_id' => $user->id, 'del' => 0]);
+
+    $this->actingAs($user)
+        ->delete(route('cabinet.devises.destroy', $device))
+        ->assertRedirect();
+
+    $this->assertDatabaseHas('devises', ['id' => $device->id, 'del' => 1]);
+    Queue::assertPushed(\App\Jobs\DeviseDeleteJob::class);
+});
+
+it('grants device deletion only to its owner in the cabinet policy', function () {
+    $device = Devise::factory()->create();
+    $anotherUser = User::factory()->create();
+
+    expect(\Illuminate\Support\Facades\Gate::forUser($device->user)->allows('delete', $device))->toBeTrue()
+        ->and(\Illuminate\Support\Facades\Gate::forUser($anotherUser)->allows('delete', $device))->toBeFalse();
 });

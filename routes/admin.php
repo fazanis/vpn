@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Admin\ConnectionController;
+use App\Http\Controllers\Admin\TelegramProxyController;
 use App\Http\Controllers\Admin\DevisController as AdminDevisController;
 use App\Http\Controllers\Admin\ServerInboundController;
 use App\Http\Controllers\Admin\UpdateGeoController;
@@ -15,6 +17,7 @@ use App\Models\Devise;
 use App\Models\Server;
 use App\Models\ServerInbound;
 use App\Models\Subscription;
+use App\Models\TelegramProxy;
 use App\Models\User;
 use App\Services\Paument\FreeKassa;
 use App\Services\Xui\XuiFactory;
@@ -50,7 +53,10 @@ Route::prefix('/admin')->middleware('admin')->name('admin.')->group(function (){
         dd(Cache::get('webhook'));
     });
     Route::get('/install-webhook',function (){
-    $r =Http::post("https://api.telegram.org/bot".env('TELEGRAM_BOT_TOKEN')."/setWebhook",[
+        $proxy = TelegramProxy::inRandomOrder()->first();
+        $client = Http::withOptions($proxy?->httpOptions() ?? []);
+
+        $r=$client->post("https://api.telegram.org/bot".env('TELEGRAM_BOT_TOKEN')."/setWebhook",[
         'url'=>env('APP_URL').'/api/webhook'
 
         ]);
@@ -59,6 +65,12 @@ Route::prefix('/admin')->middleware('admin')->name('admin.')->group(function (){
     Route::get('/update/geo',[UpdateGeoController::class,'index'])->name('update.geo');
     Route::get('/',\App\Http\Controllers\Admin\DashboardController::class)->name('dashboard');
 
+    Route::resource('telegram-proxies', TelegramProxyController::class)->except(['create', 'show']);
+
+    Route::get('/connections', [ConnectionController::class, 'index'])->name('connections.index');
+    Route::patch('/connections/order', [ConnectionController::class, 'update'])->name('connections.update');
+
+    Route::get('/servers/list',[\App\Http\Controllers\Admin\ServerController::class,'list'])->name('servers.list');
     Route::get('/server/deactivated/{server}',[\App\Http\Controllers\Admin\ServerController::class,'deactivated'])->name('server.deactivated');
     Route::get('/server/resetTraffik',[\App\Http\Controllers\Admin\ServerController::class,'resetTraffik'])->name('reset.traffik');
     Route::get('/server/updateconnect/{server}',[\App\Http\Controllers\Admin\ServerController::class,'updateconnect'])->name('server.updateconnect');
@@ -70,6 +82,7 @@ Route::prefix('/admin')->middleware('admin')->name('admin.')->group(function (){
     });
     Route::get('users/delete_not_devise', [\App\Http\Controllers\Admin\UserController::class, 'delete_not_devise'])
         ->name('delete_not_devise');
+    Route::get('/users/list',[\App\Http\Controllers\Admin\UserController::class,'list'])->name('users.list');
     Route::resource('/users',\App\Http\Controllers\Admin\UserController::class);
     // Route::resource('/users/devises',AdminDevisController::class);
     Route::get('users/{user}/devices', [AdminDevisController::class, 'index'])

@@ -72,6 +72,7 @@ class ClientService
 
     public function resetAllTraffics(Collection $servers)
     {
+        $servers= Collection::wrap($servers);
         foreach ($servers as $server) {
             $this->factory->make($server)->resetAllTraffics($server);
         }

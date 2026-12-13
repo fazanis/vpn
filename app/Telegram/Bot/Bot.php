@@ -2,6 +2,7 @@
 
 namespace App\Telegram\Bot;
 
+use App\Models\TelegramProxy;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 
@@ -9,7 +10,10 @@ class Bot
 {
     public static function sendMessage($chat_id,$message)
     {
-        return Http::post('https://api.telegram.org/bot'.env('TELEGRAM_BOT_TOKEN').'/sendMessage',[
+        $proxy = TelegramProxy::inRandomOrder()->first();
+        $client = Http::withOptions($proxy?->httpOptions() ?? []);
+
+        return $client->post('https://api.telegram.org/bot'.config('app.telegram.token').'/sendMessage',[
             'chat_id'=>$chat_id,
             'text'=>$message,
             'parse_mode'=>'HTML',
