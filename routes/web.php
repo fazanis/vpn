@@ -37,6 +37,12 @@ Route::get('/paumetn/freekassa/success',[SubscriptPageController::class,'success
 Route::get('/paumetn/freekassa/filed',function(Request $request){
     dd($request->all());
 });
+
+Route::get('/paumetn/cardlink/events',[SubscriptPageController::class,'events'])->name('payment.freekassa.events');
+Route::get('/paumetn/cardlink/success',[SubscriptPageController::class,'success'])->name('payment.freekassa.success');
+Route::get('/paumetn/cardlink/filed',function(Request $request){
+    dd($request->all());
+});
 Route::get('/payment/{payment}/status', [SubscriptPageController::class, 'status'])->name('payment.status');
 
 //Route::get('/test', function () {});
