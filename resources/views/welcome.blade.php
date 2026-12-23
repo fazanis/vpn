@@ -30,6 +30,7 @@
         <!-- Доп инфо -->
         <div class="mt-5">
             <small class="opacity-75">Android • iOS • Windows</small>
+            <p class="mt-3"><a class="text-white" href="{{ route('rules') }}">Правила подписки и возврата средств</a></p>
         </div>
 
     </div>

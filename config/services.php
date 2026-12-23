@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'refund_email' => env('REFUND_EMAIL'),
+    'telegram_bot_name' => env('TELEGRAM_BOT_NAME'),
 
     /*
     |--------------------------------------------------------------------------

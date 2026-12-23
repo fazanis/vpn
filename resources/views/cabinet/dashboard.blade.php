@@ -1,6 +1,7 @@
 @extends('cabinet.layouts.app')
 
 @section('content')
+    <p><a href="{{ route('rules') }}" target="_blank" rel="noopener">Правила подписки и возврата средств</a></p>
 
 
     @if(!$user->isAdminReferral() && !$subscription?->isNotTrial())

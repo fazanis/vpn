@@ -32,6 +32,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', function () {
     return view('welcome');
 });
+Route::view('/rules', 'rules')->name('rules');
 Route::get('/paumetn/freekassa/events',[SubscriptPageController::class,'events'])->name('payment.freekassa.events');
 Route::get('/paumetn/freekassa/success',[SubscriptPageController::class,'success'])->name('payment.freekassa.success');
 Route::get('/paumetn/freekassa/filed',function(Request $request){
