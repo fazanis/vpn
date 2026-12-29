@@ -22,7 +22,7 @@ class DashboardController extends Controller
     public function __invoke()
     {
 
-        $devises = Devise::query()->with('user')->orderByDesc('trafik')->paginate(10);
+        $devises = Devise::query()->with('user')->orderByDesc('trafik')->paginate(30);
         return view('admin.dashboard',compact('devises'));
 //        return view('admin.dashboard',compact('devises','servers','online'));
 
