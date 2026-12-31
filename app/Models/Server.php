@@ -9,7 +9,26 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Server extends Model
 {
     use HasFactory;
-    protected $fillable=['name','type','ip','port','folder','flag','status','imbound','login','password','token','priority'];
+    protected $fillable=['name','type','ip','port','folder','flag','status','imbound','login','password','token','priority','reality_targets'];
+
+    protected $casts = ['reality_targets' => 'array'];
+
+    public function inboundProfile(string $network): array
+    {
+        $profile = config("xui.profiles.$network");
+        $selected = $this->reality_targets[$network] ?? $profile['target'];
+        // Presets are stored by name. Custom targets retain their verified SNI on retry.
+        if (is_array($selected)) {
+            $profile['target'] = $selected['target'];
+            $profile['serverNames'] = $selected['serverNames'];
+        } else {
+            $profile['target'] = $selected;
+            $profile['serverNames'] = config('xui.targets')[$selected]
+                ?? throw new \RuntimeException('Выбранный Target отсутствует в конфигурации.');
+        }
+        $profile['remark'] = $this->reality_targets['remarks'][$network] ?? 'VLESS '.strtoupper($network);
+        return $profile;
+    }
 
 
     public function scopeActivate($query)

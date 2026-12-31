@@ -96,7 +96,7 @@ class Xuiv2Service extends XuiBase
 
         return $links;
     }
-    public function makeLink(Server $server,ServerInbound $connect,Devise $devise)
+    public function makeLink(Server $server, ServerInbound $connect)
     {
 
 //        $array = [];
@@ -127,26 +127,17 @@ class Xuiv2Service extends XuiBase
         return $url;
     }
 
-    public function subTemplate(Server $server)
+    public function subTemplate(Server $server, array $inbounds): array
     {
-
-        $devise = Devise::query()->first();
-//            new Devise([
-//            'ui_id' => 'ff64d556-f12e-4b9c-86b1-3244kjghkj1234',
-//        ]);
-        $inbounds = $this->getInbounds($server);
         $result = [];
-        foreach ($inbounds?->json('obj') ?? [] as $inbound){
-            $r = InboundsDTO::make($inbound);
-            $inbound=new ServerInbound(
-                (array)$r
-            );
-
-           $result[] = $this->makeLink($server,$inbound,$devise);
-//           $this->deleteClient($server,$devise);
+        foreach ($inbounds as $row) {
+            if ($row['enable'] ?? true) {
+                $result[] = $this->makeLink($server, new ServerInbound((array) InboundsDTO::make($row)));
+            }
         }
         return $result;
     }
+
     public function online(Server $server){
         $response= $this->http->request(
             'post',

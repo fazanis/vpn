@@ -14,14 +14,19 @@ class HttpClient
         Server $server,
         string $url,
         mixed  $data = [],
+        bool $asForm = false,
+        int $timeout = 10,
     )
     {
         try {
             $http = Http::withoutVerifying()
-                ->timeout(10)
+                ->timeout($timeout)
                 ->connectTimeout(5);
             if ($server->token) {
-                $http = $http->withToken($server->token);
+                $http = $http->withToken($server->token)->withoutRedirecting();
+                if ($asForm) {
+                    $http = $http->asForm();
+                }
             } else {
                 $http = $http->asForm()
                     ->withOptions([

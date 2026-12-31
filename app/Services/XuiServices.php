@@ -164,6 +164,9 @@ class XuiServices
 
     public function getConnect(Server $server, User $user)
     {
+        if ($server->imbound === null) {
+            return null;
+        }
         $this->server=$server;
 
         $cookie=$this->login();
@@ -222,6 +225,9 @@ class XuiServices
     }
     public function clientExists(Server $server,User $user): bool
     {
+        if ($server->imbound === null) {
+            return false;
+        }
 
     try {
         $this->server=$server;

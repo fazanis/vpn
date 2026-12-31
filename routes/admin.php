@@ -75,7 +75,9 @@ Route::prefix('/admin')->middleware('admin')->name('admin.')->group(function (){
     Route::get('/server/resetTraffik',[\App\Http\Controllers\Admin\ServerController::class,'resetTraffik'])->name('reset.traffik');
     Route::get('/server/updateconnect/{server}',[\App\Http\Controllers\Admin\ServerController::class,'updateconnect'])->name('server.updateconnect');
     Route::get('/server/{server}/resyncuser',[\App\Http\Controllers\Admin\ServerController::class,'resyncuser'])->name('servers.resyncuser');
-    Route::get('/server/{server}/addInbount',[\App\Http\Controllers\Admin\ServerController::class,'addInbound'])->name('servers.addInbound');
+    Route::post('/server/{server}/provision',[\App\Http\Controllers\Admin\ServerController::class,'addInbound'])->name('servers.addInbound');
+    Route::post('/servers/reality-targets', [\App\Http\Controllers\Admin\ServerController::class, 'targets'])
+        ->middleware('throttle:10,1')->name('servers.targets');
     Route::resource('/servers',\App\Http\Controllers\Admin\ServerController::class);
     Route::prefix('servers/{server}')->group(function () {
         Route::resource('server_inbounds', ServerInboundController::class);

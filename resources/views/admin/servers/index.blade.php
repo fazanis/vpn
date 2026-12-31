@@ -34,11 +34,19 @@
                         <td>{{$item->port}}</td>
                         <td>{{$item->folder}}</td>
                         <td>{{$item->priority}}</td>
-                        <td>{{$item->status}}
+                        <td>
+                            @if($item->token && $item->imbound === null)
+                                <form action="{{ route('admin.servers.addInbound', $item) }}" method="POST">
+                                    @csrf
+                                    <button class="btn btn-warning" type="submit">Повторить настройку</button>
+                                </form>
+                            @else
+                            {{$item->status}}
                             <a href="{{route('admin.server.deactivated', $item)}}"
                                 class="btn {{$item->status === 'active' ? 'btn-success' : 'btn-danger' }}">
                                 {{$item->status === 'active' ? 'Отключить' : 'Включить'}}
                             </a>
+                            @endif
                         </td>
                         <td>
                             <a href="{{route('admin.server.updateconnect',$item)}}"  title="Обновить подключение"><i class="fa fa-undo" aria-hidden="true"></i></a>
